@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "skills": {
+    "gohighlevel": {
+      "source": "membranedev/application-skills",
+      "sourceType": "github",
+      "skillPath": "skills/gohighlevel/SKILL.md",
+      "computedHash": "f69e54b159d23b95138976b5c745b0956626debbc2f276e7d7f90b3f44d16894"
+    },
+    "javascript-pro": {
+      "source": "jeffallan/claude-skills",
+      "sourceType": "github",
+      "skillPath": "skills/javascript-pro/SKILL.md",
+      "computedHash": "bc70eb57659b6ce03a7f5ab7b508d580e72ce9f16897a726a2399a40b77ee973"
+    }
+  }
+}

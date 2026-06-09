@@ -1,0 +1,286 @@
+<script>
+
+    
+    (function () {
+  "use strict";
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // CONFIG
+  // ─────────────────────────────────────────────────────────────────────────────
+  var API_URL =
+    "https://basketballinstructionstatenisland.com/api/events-by-form/?location_id=CL8kBGrERKWFyIMGQBcF&form_id=6MU7Gl4i6szJ9o740clG";
+  var CLOSED_REDIRECT =
+    "https://events.shootinschool.com/registration-closed";
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // STEP 0 — FETCH API DATA (synchronous so the form stays hidden until ready)
+  // Redirects immediately if the event itself is closed.
+  // ─────────────────────────────────────────────────────────────────────────────
+  var API_DATA = null;
+
+  try {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", API_URL, false); // false = synchronous
+    xhr.send();
+
+    if (xhr.status === 200) {
+      API_DATA = JSON.parse(xhr.responseText);
+      console.log("[FormAvailability] API response:", API_DATA);
+
+      // Redirect immediately if the entire event is closed
+      if (API_DATA && API_DATA.is_closed === true) {
+        window.location.replace(CLOSED_REDIRECT);
+        return; // stop all further execution
+      }
+    } else {
+      console.error("[FormAvailability] API returned status", xhr.status);
+    }
+  } catch (err) {
+    console.error("[FormAvailability] Fetch failed", err);
+  }
+
+  // If fetch failed or returned no custom_fields, bail out gracefully
+  if (!API_DATA || !Array.isArray(API_DATA.custom_fields)) {
+    console.warn("[FormAvailability] No valid API data — skipping form filtering.");
+    return;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // GLOBALS & STATE
+  // ─────────────────────────────────────────────────────────────────────────────
+  var groups = [];
+  var updating = false;
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // HELPERS
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  /** Safe CSS selector escaping fallback */
+  var escapeCss = (window.CSS && window.CSS.escape) || function (val) {
+    return val.replace(/([!"#$%&'()*+,.\/:;<=>?@\[\\\]^`{|}~])/g, "\\$1");
+  };
+
+  /** Walks up the DOM to find the outermost wrapper div for a checkbox row. */
+  function getCheckboxRowWrapper(checkboxEl) {
+    var container = checkboxEl.closest(".standard-checkbox-container");
+    if (container) {
+      return container.parentElement;
+    }
+    return checkboxEl.parentElement;
+  }
+
+  /** Gets the currently selected value from a Vue multiselect root. */
+  function getSelectedValue(root) {
+    var single = root.querySelector(".multiselect__single");
+    if (single) return single.textContent.trim();
+    var tag = root.querySelector(".multiselect__tag span");
+    if (tag) return tag.textContent.trim();
+    return null;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // SYNC LOGIC
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  function updateCheckboxGroup(groupFields, groupMeta) {
+    console.log("[FormAvailability] [Checkbox] Processing group fields:", groupFields);
+
+    groupMeta.options.forEach(function (opt) {
+      var optionValue = opt.option_value;
+
+      // 1. Calculate checked count in the group
+      var checkedCount = 0;
+      groupFields.forEach(function (fieldId) {
+        var selector = 'input[name="' + fieldId + '"][type="checkbox"][value="' + escapeCss(optionValue) + '"]';
+        var cbs = document.querySelectorAll(selector);
+        cbs.forEach(function (cb) {
+          if (cb.checked) {
+            checkedCount++;
+          }
+        });
+      });
+
+      console.log("[FormAvailability] [Checkbox] Option:", optionValue, "checkedCount:", checkedCount, "remaining_count:", opt.remaining_count);
+
+      // 2. Update visibility
+      groupFields.forEach(function (fieldId) {
+        var selector = 'input[name="' + fieldId + '"][type="checkbox"][value="' + escapeCss(optionValue) + '"]';
+        var cbs = document.querySelectorAll(selector);
+        
+        cbs.forEach(function (cb) {
+          var wrapper = getCheckboxRowWrapper(cb);
+          if (!wrapper) {
+            console.warn("[FormAvailability] [Checkbox] No wrapper found for:", cb);
+            return;
+          }
+
+          var targetDisplay = "";
+          var action = "keep visible";
+
+          if (opt.is_closed || opt.remaining_count <= 0) {
+            targetDisplay = "none";
+            action = "hide (closed/sold out)";
+            if (cb.checked) {
+              cb.checked = false;
+              cb.dispatchEvent(new Event('change', { bubbles: true }));
+              console.log("[FormAvailability] [Checkbox] Unchecked closed option:", optionValue);
+            }
+          } else if (checkedCount >= opt.remaining_count) {
+            if (!cb.checked) {
+              targetDisplay = "none";
+              action = "hide (spots taken)";
+            } else {
+              action = "keep visible (checked by this player)";
+            }
+          }
+
+          console.log("[FormAvailability] [Checkbox] Field:", fieldId, "id:", cb.id, "checked:", cb.checked, "action:", action, "style.display set to:", targetDisplay === "" ? "default" : targetDisplay);
+
+          if (wrapper.style.display !== targetDisplay) {
+            wrapper.style.display = targetDisplay;
+          }
+        });
+      });
+    });
+  }
+
+  function updateDropdownGroup(groupFields, groupMeta) {
+    console.log("[FormAvailability] [Dropdown] Processing group fields:", groupFields);
+    var selections = {};
+    var counts = {};
+
+    // 1. Get the current selected value for each field in the group
+    groupFields.forEach(function (fieldId) {
+      var inputEl = document.getElementById(fieldId);
+      if (!inputEl) return;
+      var multiselectRoot = inputEl.closest(".multiselect");
+      if (!multiselectRoot) return;
+
+      var val = getSelectedValue(multiselectRoot);
+      selections[fieldId] = val;
+      if (val) {
+        counts[val] = (counts[val] || 0) + 1;
+      }
+    });
+
+    // 2. Update the options display inside each multiselect dropdown
+    groupFields.forEach(function (fieldId) {
+      var inputEl = document.getElementById(fieldId);
+      if (!inputEl) return;
+      var multiselectRoot = inputEl.closest(".multiselect");
+      if (!multiselectRoot) return;
+
+      multiselectRoot.querySelectorAll(".multiselect__element").forEach(function (li) {
+        var span = li.querySelector(".multiselect__option span");
+        if (!span) return;
+        var optionValue = span.textContent.trim();
+        var optionData = groupMeta.optionMap[optionValue];
+        if (!optionData) return;
+
+        var selectedVal = selections[fieldId];
+        var isSelectedByThisField = (selectedVal === optionValue);
+        var totalChecked = counts[optionValue] || 0;
+
+        var shouldHide = false;
+        var action = "keep visible";
+
+        if (optionData.is_closed || optionData.remaining_count <= 0) {
+          shouldHide = true;
+          action = "hide (closed/sold out)";
+        } else if (totalChecked >= optionData.remaining_count) {
+          if (!isSelectedByThisField) {
+            shouldHide = true;
+            action = "hide (spots taken)";
+          } else {
+            action = "keep visible (selected by this field)";
+          }
+        }
+
+        var targetDisplay = shouldHide ? "none" : "";
+        console.log("[FormAvailability] [Dropdown] Field:", fieldId, "option:", optionValue, "action:", action, "style.display set to:", targetDisplay === "" ? "default" : targetDisplay);
+
+        if (li.style.display !== targetDisplay) {
+          li.style.display = targetDisplay;
+        }
+      });
+    });
+  }
+
+  function runAllUpdates(event) {
+    if (updating) return;
+    updating = true;
+
+    try {
+      var triggerSource = event ? (event.type + " event on " + (event.target ? event.target.tagName : "unknown")) : "init/observer mutation";
+      console.log("[FormAvailability] runAllUpdates triggered by:", triggerSource);
+      
+      groups.forEach(function (group) {
+        if (group.dataType === "CHECKBOX") {
+          updateCheckboxGroup(group.fields, group);
+        } else if (group.dataType === "SINGLE_OPTIONS") {
+          updateDropdownGroup(group.fields, group);
+        }
+      });
+    } finally {
+      updating = false;
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // INIT — runs after DOM is ready
+  // ─────────────────────────────────────────────────────────────────────────────
+  function init() {
+    console.log("[FormAvailability] Initializing...");
+    
+    API_DATA.custom_fields.forEach(function (field) {
+      var groupFields = [field.ghl_custom_field_id];
+      if (Array.isArray(field.siblings)) {
+        field.siblings.forEach(function (sib) {
+          groupFields.push(sib.ghl_custom_field_id);
+        });
+      }
+
+      var optionMap = {};
+      field.options.forEach(function (o) {
+        optionMap[o.option_value] = o;
+      });
+
+      groups.push({
+        dataType: field.dataType,
+        options: field.options,
+        optionMap: optionMap,
+        fields: groupFields
+      });
+    });
+
+    console.log("[FormAvailability] Registered Groups:", groups);
+
+    // Run the initial visibility setup
+    runAllUpdates();
+
+    // 1. Listen for checkbox changes/clicks in the CAPTURE phase to bypass Vue event propagation blockages
+    document.addEventListener("change", runAllUpdates, true);
+    document.addEventListener("click", runAllUpdates, true);
+
+    // 2. Observe form mutations (handles Vue dynamic rendering/re-creation of inputs/dropdowns)
+    var formRoot = document.getElementById("_builder-form") || document.getElementById("form-builder") || document.body;
+    var observer = new MutationObserver(function(mutations) {
+      runAllUpdates();
+    });
+    observer.observe(formRoot, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "style"]
+    });
+    console.log("[FormAvailability] MutationObserver active on:", formRoot.id || "body");
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
+
+</script>
