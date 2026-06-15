@@ -1,107 +1,136 @@
-
-API RESPONSE FROM GHL:
+API RESPONSE FROM GHL::
 
 {
-    "event_name": "TEST - Form Functionality",
+    "event_name": "Closing by grade",
     "is_closed": false,
+    "event_type": "general",
+    "player_count": {
+        "custom_field_id": "",
+        "custom_field_name": null,
+        "options": []
+    },
     "custom_fields": [
         {
-            "id": 126,
-            "ghl_custom_field_id": "PyxRYmYAubuqvWLBA58q",
-            "field_name": "TEST - Player 1 School Stage",
+            "id": 200,
+            "ghl_custom_field_id": "oXGbf6f1roxL0eMq1jPK",
+            "field_name": "No. of Players Attending - Both Days - SI Finest",
             "dataType": "SINGLE_OPTIONS",
-            "siblings": [
+            "is_tracked": true,
+            "is_closed": false,
+            "remaining_booking_count": 6,
+            "is_parent": true,
+            "is_child": false,
+            "child_data": [
                 {
-                    "id": 127,
-                    "ghl_custom_field_id": "1Ek7PDERsd3WMhiQ8Czq",
-                    "field_name": "TEST - Player 2 School Stage",
-                    "dataType": "SINGLE_OPTIONS"
+                    "option_set_id": 62,
+                    "ghl_custom_field_id": "n8hMZOC6vMh8eo9dFgqD",
+                    "field_name": "No. of Players Attending - One Day - Apr. 8th Wed.",
+                    "dataType": "SINGLE_OPTIONS",
+                    "is_closed": false,
+                    "remaining_booking_count": 2
+                },
+                {
+                    "option_set_id": 63,
+                    "ghl_custom_field_id": "vPVSVnaoDJyYGi4yl1Z1",
+                    "field_name": "No. of Players Attending - One Day - Apr. 9th Thurs.",
+                    "dataType": "SINGLE_OPTIONS",
+                    "is_closed": false,
+                    "remaining_booking_count": 4
                 }
             ],
+            "siblings": [],
             "options": [
                 {
-                    "option_value": "Middle School",
-                    "remaining_count": 2,
+                    "option_value": "0",
+                    "remaining_count": 0,
                     "is_closed": false
                 },
                 {
-                    "option_value": "High School",
-                    "remaining_count": 8,
+                    "option_value": "1",
+                    "remaining_count": 0,
+                    "is_closed": false
+                },
+                {
+                    "option_value": "2",
+                    "remaining_count": 0,
+                    "is_closed": false
+                },
+                {
+                    "option_value": "3",
+                    "remaining_count": 0,
                     "is_closed": false
                 }
             ]
         },
         {
-            "id": 128,
-            "ghl_custom_field_id": "F4lRLaB7fPv3YNgSzvwz",
-            "field_name": "TEST - Player 1 - Session(s) Attending - High School",
-            "dataType": "CHECKBOX",
-            "siblings": [
-                {
-                    "id": 129,
-                    "ghl_custom_field_id": "s0jUnKM6RBFmZCPnIYZ4",
-                    "field_name": "TEST - Player 2 - Session(s) Attending - High School",
-                    "dataType": "CHECKBOX"
-                }
-            ],
+            "id": 201,
+            "ghl_custom_field_id": "n8hMZOC6vMh8eo9dFgqD",
+            "field_name": "No. of Players Attending - One Day - Apr. 8th Wed.",
+            "dataType": "SINGLE_OPTIONS",
+            "is_tracked": true,
+            "is_closed": false,
+            "remaining_booking_count": 2,
+            "is_parent": false,
+            "is_child": true,
+            "child_data": [],
+            "siblings": [],
             "options": [
                 {
-                    "option_value": "May 15 - Fri. - Holy Family (5:00 PM - 6:30 PM)",
-                    "remaining_count": 3,
-                    "is_closed": false
+                    "option_value": "0",
+                    "remaining_count": 0,
+                    "is_closed": true
                 },
                 {
-                    "option_value": "May 18 - Mon. - JumpShotz (6:00 PM - 7:30 PM)",
-                    "remaining_count": 2,
-                    "is_closed": false
+                    "option_value": "1",
+                    "remaining_count": 0,
+                    "is_closed": true
                 },
                 {
-                    "option_value": "May 11 - Mon. - JumpShotz (6:00 PM - 7:30 PM)",
-                    "remaining_count": 4,
-                    "is_closed": false
+                    "option_value": "2",
+                    "remaining_count": 0,
+                    "is_closed": true
                 },
                 {
-                    "option_value": "May 22 - Fri. - Holy Family (5:00 PM - 6:30 PM)",
-                    "remaining_count": 1,
-                    "is_closed": false
+                    "option_value": "3",
+                    "remaining_count": 0,
+                    "is_closed": true
                 }
             ]
         },
         {
-            "id": 130,
-            "ghl_custom_field_id": "Azo91LCMfZEHWDNqiT5Q",
-            "field_name": "TEST - Player 1 - Session(s) Attending - Middle School",
-            "dataType": "CHECKBOX",
-            "siblings": [
-                {
-                    "id": 131,
-                    "ghl_custom_field_id": "v28IQY6PyOzBBczo30Ya",
-                    "field_name": "TEST - Player 2 - Session(s) Attending - Middle School",
-                    "dataType": "CHECKBOX"
-                }
-            ],
+            "id": 202,
+            "ghl_custom_field_id": "vPVSVnaoDJyYGi4yl1Z1",
+            "field_name": "No. of Players Attending - One Day - Apr. 9th Thurs.",
+            "dataType": "SINGLE_OPTIONS",
+            "is_tracked": true,
+            "is_closed": false,
+            "remaining_booking_count": 4,
+            "is_parent": false,
+            "is_child": true,
+            "child_data": [],
+            "siblings": [],
             "options": [
                 {
-                    "option_value": "May 22 - Fri. - Holy Family (5:00 PM - 6:30 PM)",
-                    "remaining_count": 2,
-                    "is_closed": false
+                    "option_value": "0",
+                    "remaining_count": 0,
+                    "is_closed": true
                 },
                 {
-                    "option_value": "May 15 - Fri. - Holy Family (5:00 PM - 6:30 PM)",
-                    "remaining_count": 3,
-                    "is_closed": false
+                    "option_value": "1",
+                    "remaining_count": 0,
+                    "is_closed": true
                 },
                 {
-                    "option_value": "May 11 - Mon. - JumpShotz (6:00 PM - 7:30 PM)",
-                    "remaining_count": 4,
-                    "is_closed": false
+                    "option_value": "2",
+                    "remaining_count": 0,
+                    "is_closed": true
                 },
                 {
-                    "option_value": "May 18 - Mon. - JumpShotz (6:00 PM - 7:30 PM)",
-                    "remaining_count": 1,
-                    "is_closed": false
+                    "option_value": "3",
+                    "remaining_count": 0,
+                    "is_closed": true
                 }
             ]
         }
     ]
-}
+}
