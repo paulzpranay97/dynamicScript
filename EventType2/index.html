@@ -1,0 +1,340 @@
+<script>
+
+    
+    (function () {
+  "use strict";
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // CONFIG
+  // ─────────────────────────────────────────────────────────────────────────────
+  var API_URL =
+    "https://basketballinstructionstatenisland.com/api/events-by-form/?location_id=CL8kBGrERKWFyIMGQBcF&form_id=Og63lik9W3T17IwZJuDQ";
+  var CLOSED_REDIRECT =
+    "https://events.shootinschool.com/registration-closed";
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // STEP 0 — FETCH API DATA (synchronous so the form stays hidden until ready)
+  // Redirects immediately if the event itself is closed.
+  // ─────────────────────────────────────────────────────────────────────────────
+  var API_DATA = null;
+
+  try {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", API_URL, false); // false = synchronous
+    xhr.send();
+
+    if (xhr.status === 200) {
+      API_DATA = JSON.parse(xhr.responseText);
+
+      // Redirect immediately if the entire event is closed
+      if (API_DATA && API_DATA.is_closed === true) {
+        window.location.replace(CLOSED_REDIRECT);
+        return; // stop all further execution
+      }
+    } else {
+      console.error("[FormAvailability] API returned status", xhr.status);
+    }
+  } catch (err) {
+    console.error("[FormAvailability] Fetch failed", err);
+  }
+
+  // If fetch failed or returned no custom_fields, bail out gracefully
+  if (!API_DATA || !Array.isArray(API_DATA.custom_fields)) {
+    console.warn("[FormAvailability] No valid API data — skipping form filtering.");
+    return;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // GLOBALS & STATE
+  // ─────────────────────────────────────────────────────────────────────────────
+  var groups = [];
+  var updating = false;
+
+  var HIDDEN_CLASS = "ghl-option-hidden";
+  var observerDebounceTimer = null;
+  var eventDebounceTimer = null;
+
+  // Inject CSS rule once — survives Vue re-renders because it's a stylesheet, not inline style
+  (function injectHiddenRule() {
+    var style = document.createElement("style");
+    style.textContent = "." + HIDDEN_CLASS + " { display: none !important; }";
+    document.head.appendChild(style);
+  })();
+
+  function debounceObserver() {
+    clearTimeout(observerDebounceTimer);
+    observerDebounceTimer = setTimeout(runAllUpdates, 100);
+  }
+
+  function debounceEvent() {
+    clearTimeout(eventDebounceTimer);
+    eventDebounceTimer = setTimeout(runAllUpdates, 50);
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // HELPERS
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  /** Safe CSS selector escaping fallback */
+  var escapeCss = (window.CSS && window.CSS.escape) || function (val) {
+    return val.replace(/([!"#$%&'()*+,.\/:;<=>?@\[\\\]^`{|}~])/g, "\\$1");
+  };
+
+  /** Walks up the DOM to find the outermost wrapper div for a checkbox row. */
+  function getCheckboxRowWrapper(checkboxEl) {
+    var container = checkboxEl.closest(".standard-checkbox-container");
+    if (container) {
+      return container.parentElement;
+    }
+    return checkboxEl.parentElement;
+  }
+
+  /** Gets the currently selected value from a Vue multiselect root. */
+  function getSelectedValue(root) {
+    var single = root.querySelector(".multiselect__single");
+    if (single) return single.textContent.trim();
+    var tag = root.querySelector(".multiselect__tag span");
+    if (tag) return tag.textContent.trim();
+    return null;
+  }
+
+  /** Returns the highest numeric option_value from an options array. */
+  function getMaxOptionValue(options) {
+    var max = 0;
+    options.forEach(function (o) {
+      var n = Number(o.option_value);
+      if (!isNaN(n) && n > max) max = n;
+    });
+    return max;
+  }
+
+  /** One-shot: select "0" in a dropdown by field ID. */
+  function setDropdownValueZeroAndDisable(fieldId) {
+    var dropDown = document.querySelector('.multiselect.multi_select_form:has([name="' + fieldId + '"])');
+    if (!dropDown) return;
+
+    var dropBtn = dropDown.querySelector(".multiselect__select");
+    dropBtn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+
+    setTimeout(function () {
+      var options = dropDown.querySelectorAll("ul li > span");
+      options.forEach(function (option) {
+        if (option.textContent.trim() === "0") {
+          option.click();
+        }
+      });
+    }, 10);
+  }
+
+  /** Enables or disables a Vue multiselect dropdown. */
+  function setDropdownDisabled(multiselectRoot, inputEl, disabled) {
+    if (!inputEl || !multiselectRoot) return;
+
+    if (disabled) {
+      multiselectRoot.classList.add("multiselect--disabled");
+      inputEl.disabled = true;
+      multiselectRoot.setAttribute("aria-disabled", "true");
+      multiselectRoot.setAttribute("aria-expanded", "false");
+    } else {
+      multiselectRoot.classList.remove("multiselect--disabled");
+      inputEl.disabled = false;
+      multiselectRoot.removeAttribute("aria-disabled");
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // SYNC LOGIC
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  function updateCheckboxGroup(groupFields, groupMeta) {
+
+    groupMeta.options.forEach(function (opt) {
+      var optionValue = opt.option_value;
+      var selector = 'input[name="' + groupFields.join('"],[name="') + '"][type="checkbox"][value="' + escapeCss(optionValue) + '"]';
+
+      // Single pass: count checked and collect all checkboxes
+      var checkedCount = 0;
+      var allCbs = [];
+      document.querySelectorAll(selector).forEach(function (cb) {
+        allCbs.push(cb);
+        if (cb.checked) checkedCount++;
+      });
+
+      allCbs.forEach(function (cb) {
+        var wrapper = getCheckboxRowWrapper(cb);
+        if (!wrapper) return;
+
+        var targetDisplay = "";
+
+        if (opt.is_closed || opt.remaining_count <= 0) {
+          targetDisplay = "none";
+          if (cb.checked) {
+            cb.checked = false;
+            cb.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        } else if (checkedCount >= opt.remaining_count && !cb.checked) {
+          targetDisplay = "none";
+        }
+
+        if (wrapper.style.display !== targetDisplay) {
+          wrapper.style.display = targetDisplay;
+        }
+      });
+    });
+  }
+
+  function updateDropdownGroup(groupFields, groupMeta) {
+
+    // 1. Compute effectiveRemaining for this field
+    var effectiveRemaining = groupMeta.remainingBookingCount || 0;
+
+    if (groupMeta.isParent && groupMeta.childGroups && groupMeta.childGroups.length > 0) {
+      var childRemainings = groupMeta.childGroups.map(function (cg) {
+        return cg.remainingBookingCount || 0;
+      });
+      effectiveRemaining = Math.min.apply(null, childRemainings);
+    }
+
+    var shouldDisable = effectiveRemaining <= 0 || groupMeta.isClosed;
+
+    // 2. For each field in this group (usually just one for parent-child pattern)
+    groupFields.forEach(function (fieldId) {
+      var inputEl = document.getElementById(fieldId);
+      if (!inputEl) return;
+      var multiselectRoot = inputEl.closest(".multiselect");
+      if (!multiselectRoot) return;
+
+      // 2a. If disabled and not already disabled, set to "0" and disable. Otherwise enable.
+      if (shouldDisable && !inputEl.disabled) {
+        setDropdownValueZeroAndDisable(fieldId);
+        setTimeout(function () {
+          setDropdownDisabled(multiselectRoot, inputEl, true);
+        }, 100);
+      } else if (!shouldDisable) {
+        setDropdownDisabled(multiselectRoot, inputEl, false);
+      }
+
+      // 3c. Update option visibility inside the multiselect dropdown
+      var listboxEl = document.getElementById("listbox-" + fieldId);
+      var optionLIs = listboxEl
+        ? listboxEl.querySelectorAll(".multiselect__element")
+        : multiselectRoot.querySelectorAll(".multiselect__element");
+
+      optionLIs.forEach(function (li) {
+        var span = li.querySelector(".multiselect__option span");
+        if (!span) return;
+        var optionValue = span.textContent.trim();
+        var optionNum = Number(optionValue);
+
+        var shouldHide = false;
+
+        if (shouldDisable && optionValue !== "0") {
+          shouldHide = true;
+        } else if (!shouldDisable && !isNaN(optionNum) && optionNum > effectiveRemaining) {
+          shouldHide = true;
+        }
+
+        if (shouldHide) {
+          li.classList.add(HIDDEN_CLASS);
+        } else {
+          li.classList.remove(HIDDEN_CLASS);
+        }
+      });
+    });
+  }
+
+  function runAllUpdates(event) {
+    if (updating) return;
+    updating = true;
+
+    try {
+      groups.forEach(function (group) {
+        if (group.dataType === "CHECKBOX") {
+          updateCheckboxGroup(group.fields, group);
+        } else if (group.dataType === "SINGLE_OPTIONS") {
+          updateDropdownGroup(group.fields, group);
+        }
+      });
+    } finally {
+      updating = false;
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // INIT — runs after DOM is ready
+  // ─────────────────────────────────────────────────────────────────────────────
+  function init() {
+
+    var fieldIdToGroup = {};
+
+    // 1. Build groups from API custom_fields
+    API_DATA.custom_fields.forEach(function (field) {
+      var fieldId = field.ghl_custom_field_id;
+
+      var optionMap = {};
+      field.options.forEach(function (o) {
+        optionMap[o.option_value] = o;
+      });
+
+      var group = {
+        fieldId: fieldId,
+        dataType: field.dataType,
+        options: field.options,
+        optionMap: optionMap,
+        fields: [fieldId],
+        isParent: !!field.is_parent,
+        isChild: !!field.is_child,
+        remainingBookingCount: field.remaining_booking_count || 0,
+        isClosed: !!field.is_closed,
+        maxOptionValue: getMaxOptionValue(field.options),
+        childDataRaw: Array.isArray(field.child_data) ? field.child_data : [],
+        childGroups: [],
+        parentGroup: null
+      };
+
+      groups.push(group);
+      fieldIdToGroup[fieldId] = group;
+    });
+
+    // 2. Link parents to children via child_data
+    groups.forEach(function (group) {
+      if (group.isParent && group.childDataRaw.length > 0) {
+        group.childDataRaw.forEach(function (childData) {
+          var childId = childData.ghl_custom_field_id;
+          var childGroup = fieldIdToGroup[childId];
+          if (childGroup) {
+            group.childGroups.push(childGroup);
+            childGroup.parentGroup = group;
+          } else {
+            console.warn("[FormAvailability] Child field not found in API data:", childId);
+          }
+        });
+      }
+    });
+
+    // Run the initial visibility setup
+    runAllUpdates();
+
+    // Listen for checkbox changes/clicks in the CAPTURE phase
+    document.addEventListener("change", debounceEvent, true);
+    document.addEventListener("click", debounceEvent, true);
+
+    // Observe form mutations (handles Vue dynamic rendering/re-creation of inputs/dropdowns)
+    var formRoot = document.getElementById("_builder-form") || document.getElementById("form-builder") || document.body;
+    var observer = new MutationObserver(debounceObserver);
+    observer.observe(formRoot, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "style"]
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
+
+</script>
